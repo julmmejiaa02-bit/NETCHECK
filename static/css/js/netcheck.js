@@ -9,16 +9,15 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
     }
 
-    // Evitar que el formulario envíe los datos a Render.
+    const AGENT_URL = "http://127.0.0.1:8765/diagnostico";
+
     formulario.addEventListener("submit", (evento) => {
         evento.preventDefault();
         ejecutarDiagnostico();
     });
 
-    // Actualizar los resultados de la página.
     function actualizar(id, valor) {
         const elemento = document.getElementById(id);
-
         if (elemento) {
             elemento.textContent = valor;
         } else {
@@ -26,18 +25,79 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // Comprobar conectividad con un servicio externo.
-    async function probarConexion() {
+    // Consultar el agente local de Python.
+    async function obtenerDiagnosticoLocal() {
 
         const controlador = new AbortController();
-        const inicio = performance.now();
-
-        const temporizador = setTimeout(() => {
-            controlador.abort();
-        }, 7000);
+        const temporizador = setTimeout(() => controlador.abort(), 10000);
 
         try {
+            const respuesta = await fetch(AGENT_URL, {
+                method: "GET",
+                signal: controlador.signal,
+                cache: "no-store"
+            });
 
+            if (!respuesta.ok) {
+                throw new Error("El agente local respondió con error.");
+            }
+
+            return await respuesta.json();
+
+        } finally {
+            clearTimeout(temporizador);
+        }
+    }
+
+    // Extraer pérdida y latencia del resultado de ping de Windows.
+    function analizarPing(salida) {
+
+        const enviados = salida.match(
+            /(?:enviados|sent)\s*=\s*(\d+)/i
+        );
+
+        const recibidos = salida.match(
+            /(?:recibidos|received)\s*=\s*(\d+)/i
+        );
+
+        const perdidos = salida.match(
+            /(?:perdidos|lost)\s*=\s*(\d+)/i
+        );
+
+        const media = salida.match(
+            /(?:Media|Average)\s*=\s*(\d+)\s*ms/i
+        );
+
+        const total = enviados ? Number(enviados[1]) : 5;
+        const fallidos = perdidos
+            ? Number(perdidos[1])
+            : recibidos
+                ? total - Number(recibidos[1])
+                : null;
+
+        return {
+            enviados: total,
+            perdidos: fallidos,
+            porcentaje: fallidos !== null && total > 0
+                ? Math.round((fallidos / total) * 100)
+                : null,
+            latencia: media ? Number(media[1]) : null,
+            correcto: recibidos ? Number(recibidos[1]) > 0 : false
+        };
+    }
+
+    // Comprobar conectividad web como respaldo.
+    async function probarConexionWeb() {
+
+        const controlador = new AbortController();
+        const temporizador = setTimeout(
+            () => controlador.abort(),
+            7000
+        );
+
+        const inicio = performance.now();
+
+        try {
             await fetch(
                 "https://www.gstatic.com/generate_204?netcheck=" + Date.now(),
                 {
@@ -54,7 +114,6 @@ document.addEventListener("DOMContentLoaded", () => {
             };
 
         } catch (error) {
-
             return {
                 conectado: false,
                 tiempo: null
@@ -65,67 +124,76 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // Ejecutar el diagnóstico.
     async function ejecutarDiagnostico() {
 
         boton.disabled = true;
         boton.textContent = "Analizando conexión...";
 
-        actualizar("ip-address", "No disponible");
-        actualizar("gateway-address", "No disponible");
+        actualizar("ip-address", "Consultando...");
+        actualizar("gateway-address", "Consultando...");
         actualizar("internet-status", "Comprobando...");
         actualizar("latency-value", "Calculando...");
-        actualizar("gateway-result", "No disponible");
+        actualizar("gateway-result", "Comprobando...");
         actualizar("internet-result", "Comprobando...");
         actualizar("packet-loss", "Calculando...");
         actualizar("general-status", "Diagnóstico en proceso");
         actualizar(
             "general-message",
-            "Se están realizando cinco pruebas de conectividad web."
+            "Consultando el agente local y comprobando la conexión externa."
         );
 
         try {
 
+            let datosLocales = null;
+            let ping = null;
+
+            // Intentar obtener IP, gateway y ping reales.
+            try {
+                datosLocales = await obtenerDiagnosticoLocal();
+                ping = analizarPing(datosLocales.ping);
+
+                actualizar("ip-address", datosLocales.ip);
+                actualizar("gateway-address", datosLocales.gateway);
+
+                actualizar(
+                    "gateway-result",
+                    ping.correcto ? "Conectado" : "Sin respuesta"
+                );
+
+                actualizar(
+                    "packet-loss",
+                    ping.porcentaje !== null
+                        ? `${ping.perdidos} de ${ping.enviados} (${ping.porcentaje}%)`
+                        : "No disponible"
+                );
+
+                actualizar(
+                    "latency-value",
+                    ping.latencia !== null
+                        ? `${ping.latencia} ms`
+                        : "Sin respuesta"
+                );
+
+            } catch (error) {
+
+                console.warn("Agente local no disponible:", error);
+
+                actualizar("ip-address", "Agente no disponible");
+                actualizar("gateway-address", "Agente no disponible");
+                actualizar("gateway-result", "No disponible");
+                actualizar("packet-loss", "No disponible");
+            }
+
+            // Comprobar conexión externa desde el navegador.
             const pruebas = [];
 
-            // Ejecutar cinco pruebas de conexión.
             for (let i = 0; i < 5; i++) {
-
-                const resultado = await probarConexion();
-
-                pruebas.push(resultado);
-
-                boton.textContent =
-                    `Analizando conexión... ${i + 1}/5`;
+                pruebas.push(await probarConexionWeb());
+                boton.textContent = `Comprobando Internet... ${i + 1}/5`;
             }
 
-            const exitosas = pruebas.filter(
-                prueba => prueba.conectado
-            );
-
+            const exitosas = pruebas.filter(p => p.conectado);
             const fallidas = pruebas.length - exitosas.length;
-
-            const porcentajeFallido = Math.round(
-                (fallidas / pruebas.length) * 100
-            );
-
-            let tiempoPromedio = null;
-
-            if (exitosas.length > 0) {
-
-                const suma = exitosas.reduce(
-                    (total, prueba) => total + prueba.tiempo,
-                    0
-                );
-
-                tiempoPromedio = Math.round(
-                    suma / exitosas.length
-                );
-            }
-
-            // Mostrar información disponible.
-            actualizar("ip-address", "No disponible en navegador");
-            actualizar("gateway-address", "No disponible en navegador");
 
             actualizar(
                 "internet-status",
@@ -133,101 +201,85 @@ document.addEventListener("DOMContentLoaded", () => {
             );
 
             actualizar(
-                "latency-value",
-                tiempoPromedio !== null
-                    ? `${tiempoPromedio} ms`
-                    : "No disponible"
-            );
-
-            actualizar(
-                "gateway-result",
-                "No comprobable desde navegador"
-            );
-
-            actualizar(
                 "internet-result",
-                exitosas.length > 0
-                    ? "Con respuesta"
-                    : "Sin respuesta"
+                exitosas.length > 0 ? "Con respuesta" : "Sin respuesta"
             );
 
-            actualizar(
-                "packet-loss",
-                `${fallidas} de 5 (${porcentajeFallido}%)`
-            );
+            // Si el agente no respondió, mostrar latencia web.
+            if (!datosLocales) {
+                const tiempos = exitosas.map(p => p.tiempo);
+
+                const promedio = tiempos.length
+                    ? Math.round(
+                        tiempos.reduce((a, b) => a + b, 0) / tiempos.length
+                    )
+                    : null;
+
+                actualizar(
+                    "latency-value",
+                    promedio !== null ? `${promedio} ms (web)` : "No disponible"
+                );
+            }
 
             // Diagnóstico general.
-            if (!navigator.onLine) {
+            if (datosLocales && ping && ping.correcto && exitosas.length > 0) {
 
-                actualizar(
-                    "general-status",
-                    "Dispositivo sin conexión"
-                );
+                actualizar("general-status", "Conexión estable");
 
                 actualizar(
                     "general-message",
-                    "El navegador informa que el dispositivo no tiene conexión de red."
+                    `IP: ${datosLocales.ip}. Gateway: ${datosLocales.gateway}. ` +
+                    `Ping promedio: ${ping.latencia ?? "No disponible"} ms. ` +
+                    `Pérdida hacia el gateway: ${ping.porcentaje ?? "No disponible"}%. ` +
+                    "También se comprobó la conectividad externa."
                 );
 
-            } else if (exitosas.length === 0) {
+            } else if (!datosLocales && exitosas.length > 0) {
 
-                actualizar(
-                    "general-status",
-                    "Sin respuesta externa"
-                );
-
-                actualizar(
-                    "general-message",
-                    "No se pudieron completar las solicitudes web. Comprueba tu conexión e inténtalo nuevamente."
-                );
-
-            } else if (fallidas > 0) {
-
-                actualizar(
-                    "general-status",
-                    "Conectividad con fallos"
-                );
+                actualizar("general-status", "Conectividad externa disponible");
 
                 actualizar(
                     "general-message",
-                    `Se completaron ${exitosas.length} de 5 solicitudes web.`
+                    "Internet responde, pero no se pudo conectar con el agente local. " +
+                    "Ejecuta local_agent.py para consultar la IP y el gateway."
+                );
+
+            } else if (datosLocales && !ping.correcto) {
+
+                actualizar("general-status", "Problema de conectividad");
+
+                actualizar(
+                    "general-message",
+                    "El agente local respondió, pero no hubo respuesta del gateway o de Internet."
                 );
 
             } else {
 
-                actualizar(
-                    "general-status",
-                    "Conectividad externa disponible"
-                );
+                actualizar("general-status", "Sin conexión externa");
 
                 actualizar(
                     "general-message",
-                    "Las cinco solicitudes web finalizaron correctamente. La conexión externa respondió."
+                    `No se completaron las pruebas web. Solicitudes fallidas: ${fallidas} de 5.`
                 );
             }
 
         } catch (error) {
 
-            console.error("Error durante el diagnóstico:", error);
+            console.error("NETCHECK:", error);
 
-            actualizar(
-                "general-status",
-                "Error en el diagnóstico"
-            );
+            actualizar("general-status", "Error en el diagnóstico");
 
             actualizar(
                 "general-message",
-                "Ocurrió un problema al realizar las pruebas. Inténtalo nuevamente."
+                "Ocurrió un problema al realizar las pruebas."
             );
 
         } finally {
 
             boton.disabled = false;
             boton.textContent = "▶ Ejecutar diagnóstico";
-
         }
     }
 
-    console.log("NETCHECK: Diagnóstico del navegador cargado correctamente.");
-
+    console.log("NETCHECK: Diagnóstico cargado correctamente.");
 });

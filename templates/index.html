@@ -95,52 +95,64 @@
 
             <div class="cards">
 
-                <!-- TARJETA IP -->
+                <!-- DIRECCIÓN IP -->
                 <article class="card">
+
                     <div class="card-icon blue">⌘</div>
+
                     <span>Dirección IP local</span>
 
                     <h3 id="ip-address">
-                        {{ results.ip if results else "No disponible" }}
+                        {{ results.ip if results else "Esperando diagnóstico" }}
                     </h3>
 
                     <small>IP del dispositivo</small>
+
                 </article>
 
-                <!-- TARJETA GATEWAY -->
+                <!-- GATEWAY -->
                 <article class="card">
+
                     <div class="card-icon purple">⌂</div>
+
                     <span>Puerta de enlace</span>
 
                     <h3 id="gateway-address">
-                        {{ results.gateway if results else "No disponible" }}
+                        {{ results.gateway if results else "Esperando diagnóstico" }}
                     </h3>
 
                     <small>Gateway de la red</small>
+
                 </article>
 
-                <!-- TARJETA INTERNET -->
+                <!-- INTERNET -->
                 <article class="card">
+
                     <div class="card-icon green">◎</div>
+
                     <span>Conexión a Internet</span>
 
                     <h3 id="internet-status">
                         {{ results.internet if results else "Pendiente" }}
                     </h3>
 
-                    <small>Estado de conectividad</small>
+                    <small>Estado de conectividad externa</small>
+
                 </article>
 
-                <!-- TARJETA LATENCIA -->
+                <!-- TIEMPO DE RESPUESTA -->
                 <article class="card">
+
                     <div class="card-icon orange">◷</div>
-                    <span>Tiempo de respuesta web</span>
+
+                    <span>Tiempo de respuesta</span>
 
                     <h3 id="latency-value">
                         {{ results.latencia if results else "No disponible" }}
                     </h3>
 
-                    <small>Tiempo de respuesta de solicitudes web</small>
+                    <small>Tiempo promedio de respuesta</small>
+
                 </article>
 
             </div>
@@ -167,16 +179,20 @@
                         <h3>Analizar conexión de red</h3>
 
                         <p>
-                            Se comprobará la conectividad externa,
-                            el tiempo de respuesta y las solicitudes fallidas.
+                            Se comprobará la dirección IP, el gateway,
+                            la conectividad externa y el tiempo de respuesta.
                         </p>
                     </div>
 
                 </div>
 
-                <form id="diagnosticForm" action="{{ url_for('diagnostico') }}" method="POST">
+                <!-- FORMULARIO CONTROLADO POR JAVASCRIPT -->
+                <form id="diagnosticForm">
 
-                    <button type="submit" class="btn-diagnostic" id="runDiagnostic">
+                    <button
+                        type="submit"
+                        class="btn-diagnostic"
+                        id="runDiagnostic">
                         ▶ Ejecutar diagnóstico
                     </button>
 
@@ -200,29 +216,35 @@
 
                 <!-- RESULTADO GATEWAY -->
                 <div class="result-card">
+
                     <span>Prueba de gateway</span>
 
                     <h3 id="gateway-result">
-                        {{ results.gateway_result if results else "No disponible" }}
+                        {{ results.gateway_result if results else "Pendiente" }}
                     </h3>
+
                 </div>
 
                 <!-- RESULTADO INTERNET -->
                 <div class="result-card">
+
                     <span>Conectividad externa web</span>
 
                     <h3 id="internet-result">
                         {{ results.internet_result if results else "Pendiente" }}
                     </h3>
+
                 </div>
 
                 <!-- SOLICITUDES FALLIDAS -->
                 <div class="result-card">
+
                     <span>Solicitudes fallidas</span>
 
                     <h3 id="packet-loss">
-                        {{ results.packet_loss if results else "No disponible" }}
+                        {{ results.packet_loss if results else "Pendiente" }}
                     </h3>
+
                 </div>
 
             </div>
@@ -246,13 +268,18 @@
 
         <!-- PIE DE PÁGINA -->
         <footer>
+
             <p>NETCHECK © 2026 | Proyecto académico</p>
+
             <p>Desarrollado por Julio Misael Mejía Ayala</p>
+
         </footer>
 
     </main>
 
-    <script src="{{ url_for('static', filename='css/js/netcheck.js') }}" defer></script>
+    <!-- ARCHIVO JAVASCRIPT -->
+    <script src="{{ url_for('static', filename='js/netcheck.js') }}" defer></script>
 
 </body>
 </html>
+
