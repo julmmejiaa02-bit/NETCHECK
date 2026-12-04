@@ -1,0 +1,21 @@
+NETCHECK - VERSION SOLO PARA COMPUTADORA
+
+Contenido:
+  static/js/netcheck.js
+
+Instalación:
+1. Extraé el ZIP.
+2. Copiá la carpeta static/js/netcheck.js a tu proyecto C:\NETCHECK\static\js\netcheck.js.
+3. Reemplazá el archivo anterior.
+4. Guardá los cambios.
+5. En PowerShell, dentro de C:\NETCHECK, ejecutá:
+     git add .
+     git commit -m "Restaurar diagnostico exclusivo de computadora"
+     git push origin main
+6. Esperá que Render termine el despliegue.
+7. En la computadora, dejá ejecutándose:
+     py C:\NETCHECK\local_agent.py
+8. Abrí NETCHECK y presioná Ctrl+F5.
+
+Esta versión no utiliza el modo móvil ni consulta la API de diagnóstico móvil.
+El tiempo de espera es de 45 segundos para permitir que finalicen las pruebas del agente local.

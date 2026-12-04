@@ -9,117 +9,148 @@ document.addEventListener("DOMContentLoaded", () => {
 
     formulario.addEventListener("submit", async (evento) => {
         evento.preventDefault();
+
         boton.disabled = true;
         boton.textContent = "Analizando red...";
         mostrarCargando();
 
         try {
-            // Primero intenta el diagnóstico completo en la computadora.
-            const datosLocales = await consultarAgenteLocal();
-            mostrarDiagnosticoCompleto(datosLocales);
-        } catch (errorLocal) {
-            console.info("NETCHECK: Agente local no disponible; usando modo navegador.", errorLocal);
+            // El diagnóstico se realiza exclusivamente con el agente de esta computadora.
+            // El tiempo de espera es amplio porque se ejecutan varias pruebas de red.
+            const controlador = new AbortController();
+            const temporizador = setTimeout(() => controlador.abort(), 45000);
+
+            let respuesta;
             try {
-                // En teléfonos, el navegador no puede consultar el gateway ni ejecutar ping ICMP.
-                // Se mide el tiempo de ida y vuelta hasta el servidor público de NETCHECK.
-                const datosMoviles = await consultarServidorNETCHECK();
-                mostrarDiagnosticoMovil(datosMoviles);
-            } catch (errorMovil) {
-                console.error("NETCHECK:", errorMovil);
-                actualizar("internet-status", "Sin respuesta");
-                actualizar("latency-value", "No disponible");
-                actualizar("gateway-result", "No disponible en navegador");
-                actualizar("internet-result", "Servidor no alcanzable");
-                actualizar("packet-loss", "No medible desde navegador");
-                actualizar("general-status", "No se pudo completar");
-                actualizar("general-message", "No fue posible comunicarse con NETCHECK. Revisá tu conexión e intentá nuevamente.");
+                respuesta = await fetch("http://127.0.0.1:8765/diagnostico", {
+                    method: "GET",
+                    mode: "cors",
+                    cache: "no-store",
+                    credentials: "omit",
+                    signal: controlador.signal
+                });
+            } finally {
+                clearTimeout(temporizador);
             }
+
+            if (!respuesta.ok) {
+                throw new Error(`El agente respondió con HTTP ${respuesta.status}.`);
+            }
+
+            const datos = await respuesta.json();
+
+            if (!datos.ip || !("internet_ok" in datos)) {
+                throw new Error("El agente local no devolvió el diagnóstico completo. Reiniciá local_agent.py y volvé a intentar.");
+            }
+
+            mostrarDiagnostico(datos);
+
+        } catch (error) {
+            console.error("NETCHECK:", error);
+
+            actualizar("ip-label", "Dirección IP local");
+            actualizar("ip-description", "IP del dispositivo");
+            actualizar("ip-address", "Agente no disponible");
+            actualizar("gateway-address", "No comprobado");
+            actualizar("internet-status", "No comprobado");
+            actualizar("latency-value", "No disponible");
+            actualizar("gateway-result", "No comprobado");
+            actualizar("internet-result", "No comprobado");
+            actualizar("packet-loss", "No disponible");
+            actualizar("general-status", "No se pudo completar");
+
+            const mensaje = error.name === "AbortError"
+                ? "El diagnóstico tardó demasiado. Comprobá que local_agent.py esté ejecutándose y volvé a intentarlo."
+                : "No se pudo conectar con el agente local. Abrí local_agent.py en esta computadora y permití el acceso a la red local cuando el navegador lo solicite.";
+
+            actualizar("general-message", mensaje);
+
         } finally {
             boton.disabled = false;
             boton.textContent = "▶ Ejecutar diagnóstico";
         }
     });
 
-    async function consultarAgenteLocal() {
-        const controlador = new AbortController();
-        const temporizador = setTimeout(() => controlador.abort(), 3500);
-        try {
-            const respuesta = await fetch("http://127.0.0.1:8765/diagnostico", {
-                method: "GET",
-                mode: "cors",
-                cache: "no-store",
-                credentials: "omit",
-                signal: controlador.signal
-            });
-            if (!respuesta.ok) throw new Error(`El agente respondió con HTTP ${respuesta.status}.`);
-            const datos = await respuesta.json();
-            if (!datos.ip || !("internet_ok" in datos)) {
-                throw new Error("El agente local no devolvió el formato de diagnóstico esperado.");
-            }
-            return datos;
-        } finally {
-            clearTimeout(temporizador);
-        }
-    }
-
-    async function consultarServidorNETCHECK() {
-        const inicio = performance.now();
-        const respuesta = await fetch("/api/mobile-diagnostico?nocache=" + Date.now(), {
-            method: "GET",
-            cache: "no-store",
-            credentials: "same-origin"
-        });
-        const latencia = Math.round(performance.now() - inicio);
-        if (!respuesta.ok) throw new Error(`NETCHECK respondió con HTTP ${respuesta.status}.`);
-        const datos = await respuesta.json();
-        if (!datos.ok) throw new Error("El servidor no confirmó la prueba.");
-        return { ...datos, latencia };
-    }
-
-    function mostrarDiagnosticoCompleto(datos) {
+    function mostrarDiagnostico(datos) {
+        actualizar("ip-label", "Dirección IP local");
+        actualizar("ip-description", "IP del dispositivo");
         actualizar("ip-address", datos.ip || "No disponible");
         actualizar("gateway-address", datos.gateway || "No disponible");
-        actualizar("internet-status", datos.internet_ok ? "Conectada" : "Sin conexión");
-        actualizar("latency-value", datos.internet_latency != null ? `${datos.internet_latency} ms` : "Sin respuesta");
-        actualizar("gateway-result", datos.gateway_ok ? `Conectado · ${formatoMs(datos.gateway_latency)}` : "Sin respuesta");
 
-        let resultadoInternet = datos.internet_ok ? "HTTPS conectado" : "HTTPS sin conexión";
+        actualizar(
+            "internet-status",
+            datos.internet_ok ? "Conectada" : "Sin conexión"
+        );
+
+        actualizar(
+            "latency-value",
+            datos.internet_latency != null
+                ? `${datos.internet_latency} ms`
+                : "Sin respuesta"
+        );
+
+        actualizar(
+            "gateway-result",
+            datos.gateway_ok
+                ? `Conectado · ${formatoMs(datos.gateway_latency)}`
+                : "Sin respuesta"
+        );
+
+        let resultadoInternet = datos.internet_ok
+            ? "HTTPS conectado"
+            : "HTTPS sin conexión";
+
         resultadoInternet += datos.internet_ping_ok
             ? ` · Ping: ${formatoMs(datos.internet_ping_latency)}`
             : " · Ping sin respuesta";
+
         actualizar("internet-result", resultadoInternet);
-        actualizar("packet-loss", datos.internet_loss != null ? `${datos.internet_loss} %` : "No disponible");
+
+        actualizar(
+            "packet-loss",
+            datos.internet_loss != null
+                ? `${datos.internet_loss} %`
+                : "No disponible"
+        );
 
         if (!datos.gateway_ok) {
             actualizar("general-status", "Problemas en la red local");
-            actualizar("general-message", "La puerta de enlace no respondió correctamente. Revisá la conexión con el router.");
+            actualizar(
+                "general-message",
+                "La puerta de enlace no respondió correctamente. Revisá la conexión con el router."
+            );
         } else if (!datos.internet_ok) {
             actualizar("general-status", "Sin conexión a Internet");
-            actualizar("general-message", "El gateway respondió, pero la prueba HTTPS no pudo comunicarse con servidores externos.");
+            actualizar(
+                "general-message",
+                "El gateway respondió, pero la prueba HTTPS no pudo comunicarse con servidores externos."
+            );
         } else if ((datos.internet_loss || 0) > 0) {
             actualizar("general-status", "Con pérdida de paquetes");
-            actualizar("general-message", `Internet está disponible, pero se detectó ${datos.internet_loss}% de pérdida de paquetes en el ping externo.`);
+            actualizar(
+                "general-message",
+                `Internet está disponible mediante HTTPS, pero se detectó ${datos.internet_loss}% de pérdida de paquetes en el ping externo.`
+            );
+        } else if (datos.internet_latency != null && datos.internet_latency > 150) {
+            actualizar("general-status", "Conexión con latencia elevada");
+            actualizar(
+                "general-message",
+                `La conexión está disponible, pero la latencia HTTPS fue de ${datos.internet_latency} ms.`
+            );
         } else {
             actualizar("general-status", "Conexión estable");
-            actualizar("general-message", "La conexión HTTPS y las pruebas de conectividad finalizaron correctamente, sin pérdida de paquetes.");
+            actualizar(
+                "general-message",
+                "Las pruebas de gateway, HTTPS y ping externo finalizaron correctamente, sin pérdida de paquetes."
+            );
         }
-        console.log("NETCHECK: Diagnóstico completo", datos);
-    }
 
-    function mostrarDiagnosticoMovil(datos) {
-        actualizar("ip-address", "No disponible en navegador");
-        actualizar("gateway-address", "No disponible en navegador");
-        actualizar("internet-status", "Conectada");
-        actualizar("latency-value", `${datos.latencia} ms`);
-        actualizar("gateway-result", "No medible desde navegador móvil");
-        actualizar("internet-result", "Servidor NETCHECK alcanzable");
-        actualizar("packet-loss", "No medible desde navegador");
-        actualizar("general-status", "Conexión disponible");
-        actualizar("general-message", `El teléfono pudo comunicarse con el servidor NETCHECK. Tiempo de respuesta navegador-servidor: ${datos.latencia} ms. El navegador móvil no permite consultar directamente el gateway ni ejecutar ping ICMP.`);
-        console.log("NETCHECK: Diagnóstico móvil", datos);
+        console.log("NETCHECK: Diagnóstico de computadora completado", datos);
     }
 
     function mostrarCargando() {
+        actualizar("ip-label", "Dirección IP local");
+        actualizar("ip-description", "IP del dispositivo");
         actualizar("ip-address", "Consultando...");
         actualizar("gateway-address", "Consultando...");
         actualizar("internet-status", "Comprobando...");
@@ -128,7 +159,10 @@ document.addEventListener("DOMContentLoaded", () => {
         actualizar("internet-result", "En prueba...");
         actualizar("packet-loss", "Calculando...");
         actualizar("general-status", "Diagnóstico en proceso");
-        actualizar("general-message", "Comprobando el agente local o el servidor NETCHECK...");
+        actualizar(
+            "general-message",
+            "Ejecutando las pruebas desde el agente local de esta computadora..."
+        );
     }
 
     function actualizar(id, valor) {
@@ -140,5 +174,5 @@ document.addEventListener("DOMContentLoaded", () => {
         return valor == null ? "latencia no disponible" : `${valor} ms`;
     }
 
-    console.log("NETCHECK: JavaScript cargado correctamente.");
+    console.log("NETCHECK: Modo exclusivo para computadora cargado.");
 });
