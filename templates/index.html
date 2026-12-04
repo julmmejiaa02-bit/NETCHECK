@@ -1,0 +1,293 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="description" content="NETCHECK - Analizador de conectividad y diagnóstico de redes.">
+
+    <title>NETCHECK | Analizador de Red</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+    <!-- BARRA LATERAL -->
+    <aside class="sidebar">
+
+        <div class="logo">
+            <div class="logo-icon">N</div>
+
+            <div>
+                <h2>NETCHECK</h2>
+                <span>NETWORK ANALYZER</span>
+            </div>
+        </div>
+
+        <p class="menu-title">PRINCIPAL</p>
+
+        <nav>
+            <a href="#inicio" class="active">▦ Panel principal</a>
+            <a href="#informacion">⌘ Información de red</a>
+            <a href="#diagnostico">◎ Diagnóstico</a>
+            <a href="#resultados">▤ Resultados</a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <span class="status-dot"></span>
+            Sistema activo
+            <small>NETCHECK v1.0</small>
+        </div>
+
+    </aside>
+
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="main-content">
+
+        <!-- ENCABEZADO -->
+        <header class="topbar">
+
+            <div>
+                <span class="breadcrumb">Proyecto académico</span>
+                <h3>Seminario de Hardware y Electricidad</h3>
+            </div>
+
+            <div class="user">
+                <div class="avatar">N</div>
+
+                <div>
+                    <strong>Administrador</strong>
+                    <small>Usuario del sistema</small>
+                </div>
+            </div>
+
+        </header>
+
+
+        <!-- BIENVENIDA -->
+        <section id="inicio" class="welcome">
+
+            <div>
+                <span class="tag">HERRAMIENTA DE DIAGNÓSTICO</span>
+
+                <h1>Bienvenido a NETCHECK</h1>
+
+                <p>
+                    Comprueba el estado de tu conexión, identifica posibles
+                    fallas y analiza el rendimiento de tu red.
+                </p>
+            </div>
+
+            <div class="welcome-icon">⌁</div>
+
+        </section>
+
+
+        <!-- INFORMACIÓN DE RED -->
+        <section id="informacion">
+
+            <div class="section-heading">
+                <div>
+                    <h2>Información de red</h2>
+                    <p>Parámetros principales de conexión.</p>
+                </div>
+            </div>
+
+
+            <div class="cards">
+
+                <!-- TARJETA IP -->
+                <article class="card">
+
+                    <div class="card-icon blue">⌘</div>
+
+                    <span>Dirección IP local</span>
+
+                    <h3>
+                        {{ results.ip if results else "---" }}
+                    </h3>
+
+                    <small>IP del dispositivo</small>
+
+                </article>
+
+
+                <!-- TARJETA GATEWAY -->
+                <article class="card">
+
+                    <div class="card-icon purple">⌂</div>
+
+                    <span>Puerta de enlace</span>
+
+                    <h3>
+                        {{ results.gateway if results else "---" }}
+                    </h3>
+
+                    <small>Gateway de la red</small>
+
+                </article>
+
+
+                <!-- TARJETA INTERNET -->
+                <article class="card">
+
+                    <div class="card-icon green">◎</div>
+
+                    <span>Conexión a Internet</span>
+
+                    <h3>
+                        {{ results.internet if results else "Pendiente" }}
+                    </h3>
+
+                    <small>Estado de conectividad</small>
+
+                </article>
+
+
+                <!-- TARJETA LATENCIA -->
+                <article class="card">
+
+                    <div class="card-icon orange">◷</div>
+
+                    <span>Latencia</span>
+
+                    <h3>
+                        {{ results.latencia if results else "--- ms" }}
+                    </h3>
+
+                    <small>Tiempo de respuesta</small>
+
+                </article>
+
+            </div>
+
+        </section>
+
+
+        <!-- DIAGNÓSTICO -->
+        <section id="diagnostico" class="diagnostic-panel">
+
+            <div class="section-heading">
+                <div>
+                    <h2>Diagnóstico de conectividad</h2>
+                    <p>Ejecuta pruebas para comprobar tu conexión.</p>
+                </div>
+            </div>
+
+
+            <div class="diagnostic-box">
+
+                <div class="diagnostic-info">
+
+                    <div class="diagnostic-symbol">⌁</div>
+
+                    <div>
+                        <h3>Analizar conexión de red</h3>
+
+                        <p>
+                            Se comprobará la dirección IP, el gateway,
+                            la latencia y la conexión a Internet.
+                        </p>
+                    </div>
+
+                </div>
+
+
+                <form action="{{ url_for('diagnostico') }}" method="POST">
+
+                    <button type="submit" class="btn-diagnostic">
+                        ▶ Ejecutar diagnóstico
+                    </button>
+
+                </form>
+
+            </div>
+
+        </section>
+
+
+        <!-- RESULTADOS -->
+        <section id="resultados">
+
+            <div class="section-heading">
+                <div>
+                    <h2>Resultados del análisis</h2>
+                    <p>Resumen de las pruebas de conectividad.</p>
+                </div>
+            </div>
+
+
+            <div class="results-grid">
+
+                <!-- RESULTADO GATEWAY -->
+                <div class="result-card">
+
+                    <span>Prueba de gateway</span>
+
+                    <h3>
+                        {{ results.gateway_result if results else "Pendiente" }}
+                    </h3>
+
+                </div>
+
+
+                <!-- RESULTADO INTERNET -->
+                <div class="result-card">
+
+                    <span>Conexión externa</span>
+
+                    <h3>
+                        {{ results.internet_result if results else "Pendiente" }}
+                    </h3>
+
+                </div>
+
+
+                <!-- PÉRDIDA DE PAQUETES -->
+                <div class="result-card">
+
+                    <span>Pérdida de paquetes</span>
+
+                    <h3>
+                        {{ results.packet_loss if results else "--- %" }}
+                    </h3>
+
+                </div>
+
+            </div>
+
+
+            <!-- DIAGNÓSTICO GENERAL -->
+            <div class="general-result">
+
+                <span>DIAGNÓSTICO GENERAL</span>
+
+                <h2>
+                    {{ results.general_status if results else "Esperando análisis" }}
+                </h2>
+
+                <p>
+                    {{ results.general_message if results else "Ejecuta el diagnóstico para conocer el estado de tu red." }}
+                </p>
+
+            </div>
+
+        </section>
+
+
+        <!-- PIE DE PÁGINA -->
+        <footer>
+
+            <p>NETCHECK © 2026 | Proyecto académico</p>
+
+            <p>Desarrollado por Julio Misael Mejía Ayala</p>
+
+        </footer>
+
+    </main>
+
+</body>
+</html>
