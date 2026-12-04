@@ -5,6 +5,7 @@ import socket
 import json
 
 ORIGENES_PERMITIDOS = [
+    "https://netcheck-2.onrender.com",
     "https://netcheck-1.onrender.com",
     "https://netcheck-a30j.onrender.com",
     "http://127.0.0.1:5000"
@@ -46,7 +47,6 @@ class NetcheckAgent(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-
         if self.path != "/diagnostico":
             self.send_error(404)
             return
@@ -58,7 +58,7 @@ class NetcheckAgent(BaseHTTPRequestHandler):
             return
 
         try:
-            # Obtener gateway
+            # Obtener puerta de enlace
             gateway = subprocess.check_output(
                 [
                     "powershell",
@@ -72,7 +72,7 @@ class NetcheckAgent(BaseHTTPRequestHandler):
                 timeout=10
             ).strip()
 
-            # Obtener IP local real de la interfaz de red
+            # Obtener IP local
             conexion = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             conexion.connect(("8.8.8.8", 80))
             ip = conexion.getsockname()[0]
