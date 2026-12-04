@@ -1,5 +1,5 @@
 
-from flask import Flask, render_template
+from flask import Flask, render_template, jsonify
 import subprocess
 import socket
 import re
@@ -238,6 +238,22 @@ def probar_ping(destino):
             "latencia": None,
             "salida": "Error al ejecutar la prueba."
         }
+
+
+
+
+# ==========================================
+# 4. DIAGNOSTICO BASICO PARA TELEFONOS
+# ==========================================
+
+@app.route("/api/mobile-diagnostico", methods=["GET"])
+def diagnostico_movil():
+    """Endpoint ligero para comprobar conectividad desde el navegador móvil."""
+    return jsonify({
+        "ok": True,
+        "servicio": "NETCHECK",
+        "mensaje": "El servidor NETCHECK respondió correctamente."
+    })
 
 
 # ==========================================
