@@ -1,53 +1,45 @@
 
-// ==========================================
-// NETCHECK - DIAGNOSTICO DESDE EL NAVEGADOR
-// ==========================================
-
 document.addEventListener("DOMContentLoaded", () => {
 
     const boton = document.getElementById("runDiagnostic");
+    const formulario = document.getElementById("diagnosticForm");
 
-    if (!boton) {
-        console.error("No se encontró el botón de diagnóstico.");
+    if (!boton || !formulario) {
+        console.error("NETCHECK: No se encontró el botón o formulario.");
         return;
     }
 
-    const formulario = boton.closest("form");
+    // Evitar que el formulario envíe los datos a Render.
+    formulario.addEventListener("submit", (evento) => {
+        evento.preventDefault();
+        ejecutarDiagnostico();
+    });
 
-    // Evitar que el formulario envíe los datos a Render
-    if (formulario) {
-        formulario.addEventListener("submit", (evento) => {
-            evento.preventDefault();
-            ejecutarDiagnostico();
-        });
-    } else {
-        boton.addEventListener("click", ejecutarDiagnostico);
-    }
-
-    // Actualizar un elemento de la página
+    // Actualizar los resultados de la página.
     function actualizar(id, valor) {
         const elemento = document.getElementById(id);
 
         if (elemento) {
             elemento.textContent = valor;
+        } else {
+            console.warn("NETCHECK: No se encontró el elemento:", id);
         }
     }
 
-    // Realizar una solicitud para comprobar conectividad
+    // Comprobar conectividad con un servicio externo.
     async function probarConexion() {
 
         const controlador = new AbortController();
+        const inicio = performance.now();
 
         const temporizador = setTimeout(() => {
             controlador.abort();
         }, 7000);
 
-        const inicio = performance.now();
-
         try {
+
             await fetch(
-                "https://www.gstatic.com/generate_204?netcheck=" +
-                Date.now() + Math.random(),
+                "https://www.gstatic.com/generate_204?netcheck=" + Date.now(),
                 {
                     method: "GET",
                     mode: "no-cors",
@@ -73,7 +65,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // Ejecutar el diagnóstico
+    // Ejecutar el diagnóstico.
     async function ejecutarDiagnostico() {
 
         boton.disabled = true;
@@ -89,107 +81,153 @@ document.addEventListener("DOMContentLoaded", () => {
         actualizar("general-status", "Diagnóstico en proceso");
         actualizar(
             "general-message",
-            "Se están realizando pruebas desde este dispositivo."
+            "Se están realizando cinco pruebas de conectividad web."
         );
 
-        const pruebas = [];
+        try {
 
-        // Realizar cinco pruebas
-        for (let i = 0; i < 5; i++) {
+            const pruebas = [];
 
-            const resultado = await probarConexion();
+            // Ejecutar cinco pruebas de conexión.
+            for (let i = 0; i < 5; i++) {
 
-            pruebas.push(resultado);
+                const resultado = await probarConexion();
 
-            boton.textContent =
-                `Analizando conexión... ${i + 1}/5`;
+                pruebas.push(resultado);
+
+                boton.textContent =
+                    `Analizando conexión... ${i + 1}/5`;
+            }
+
+            const exitosas = pruebas.filter(
+                prueba => prueba.conectado
+            );
+
+            const fallidas = pruebas.length - exitosas.length;
+
+            const porcentajeFallido = Math.round(
+                (fallidas / pruebas.length) * 100
+            );
+
+            let tiempoPromedio = null;
+
+            if (exitosas.length > 0) {
+
+                const suma = exitosas.reduce(
+                    (total, prueba) => total + prueba.tiempo,
+                    0
+                );
+
+                tiempoPromedio = Math.round(
+                    suma / exitosas.length
+                );
+            }
+
+            // Mostrar información disponible.
+            actualizar("ip-address", "No disponible en navegador");
+            actualizar("gateway-address", "No disponible en navegador");
+
+            actualizar(
+                "internet-status",
+                exitosas.length > 0 ? "Conectividad externa" : "Sin respuesta"
+            );
+
+            actualizar(
+                "latency-value",
+                tiempoPromedio !== null
+                    ? `${tiempoPromedio} ms`
+                    : "No disponible"
+            );
+
+            actualizar(
+                "gateway-result",
+                "No comprobable desde navegador"
+            );
+
+            actualizar(
+                "internet-result",
+                exitosas.length > 0
+                    ? "Con respuesta"
+                    : "Sin respuesta"
+            );
+
+            actualizar(
+                "packet-loss",
+                `${fallidas} de 5 (${porcentajeFallido}%)`
+            );
+
+            // Diagnóstico general.
+            if (!navigator.onLine) {
+
+                actualizar(
+                    "general-status",
+                    "Dispositivo sin conexión"
+                );
+
+                actualizar(
+                    "general-message",
+                    "El navegador informa que el dispositivo no tiene conexión de red."
+                );
+
+            } else if (exitosas.length === 0) {
+
+                actualizar(
+                    "general-status",
+                    "Sin respuesta externa"
+                );
+
+                actualizar(
+                    "general-message",
+                    "No se pudieron completar las solicitudes web. Comprueba tu conexión e inténtalo nuevamente."
+                );
+
+            } else if (fallidas > 0) {
+
+                actualizar(
+                    "general-status",
+                    "Conectividad con fallos"
+                );
+
+                actualizar(
+                    "general-message",
+                    `Se completaron ${exitosas.length} de 5 solicitudes web.`
+                );
+
+            } else {
+
+                actualizar(
+                    "general-status",
+                    "Conectividad externa disponible"
+                );
+
+                actualizar(
+                    "general-message",
+                    "Las cinco solicitudes web finalizaron correctamente. La conexión externa respondió."
+                );
+            }
+
+        } catch (error) {
+
+            console.error("Error durante el diagnóstico:", error);
+
+            actualizar(
+                "general-status",
+                "Error en el diagnóstico"
+            );
+
+            actualizar(
+                "general-message",
+                "Ocurrió un problema al realizar las pruebas. Inténtalo nuevamente."
+            );
+
+        } finally {
+
+            boton.disabled = false;
+            boton.textContent = "▶ Ejecutar diagnóstico";
+
         }
-
-        const exitosas = pruebas.filter(
-            prueba => prueba.conectado
-        );
-
-        const fallidas = pruebas.length - exitosas.length;
-
-        const perdida = Math.round(
-            (fallidas / pruebas.length) * 100
-        );
-
-        let latencia = null;
-
-        if (exitosas.length > 0) {
-
-            const suma = exitosas.reduce(
-                (total, prueba) => total + prueba.tiempo,
-                0
-            );
-
-            latencia = Math.round(suma / exitosas.length);
-        }
-
-        // Mostrar resultados
-        actualizar("ip-address", "No disponible");
-        actualizar("gateway-address", "No disponible");
-
-        actualizar(
-            "internet-status",
-            exitosas.length > 0 ? "Conectado" : "Sin respuesta"
-        );
-
-        actualizar(
-            "latency-value",
-            latencia !== null ? `${latencia} ms` : "No disponible"
-        );
-
-        actualizar("gateway-result", "No disponible");
-
-        actualizar(
-            "internet-result",
-            exitosas.length > 0 ? "Conectado" : "Sin respuesta"
-        );
-
-        actualizar("packet-loss", `${perdida} %`);
-
-        // Diagnóstico general
-        if (!navigator.onLine) {
-
-            actualizar("general-status", "Dispositivo sin conexión");
-
-            actualizar(
-                "general-message",
-                "El navegador informa que el dispositivo no tiene conexión de red."
-            );
-
-        } else if (exitosas.length === 0) {
-
-            actualizar("general-status", "Sin respuesta externa");
-
-            actualizar(
-                "general-message",
-                "No se pudo completar ninguna prueba. Comprueba tu conexión e inténtalo nuevamente."
-            );
-
-        } else if (perdida > 0) {
-
-            actualizar("general-status", "Conexión con fallos");
-
-            actualizar(
-                "general-message",
-                `Se detectó un ${perdida}% de solicitudes fallidas durante las pruebas.`
-            );
-
-        } else {
-
-            actualizar("general-status", "Conexión estable");
-
-            actualizar(
-                "general-message",
-                "Las cinco pruebas finalizaron correctamente. El dispositivo tiene conectividad externa."
-            );
-        }
-
-        boton.disabled = false;
-        boton.textContent = "▶ Ejecutar diagnóstico";
     }
+
+    console.log("NETCHECK: Diagnóstico del navegador cargado correctamente.");
 
 });
